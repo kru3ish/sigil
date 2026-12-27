@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { isolate, tmpDir, root } from './helpers.js';
-import { install, isInstalled, isSigilHook, enabledPluginIds, PluginConflictError, settingsPath } from '../src/install/install.js';
+import { install, isInstalled, isSigilHook, isSigilStatusLine, enabledPluginIds, PluginConflictError, settingsPath } from '../src/install/install.js';
 import { run as runInstall } from '../src/commands/install.js';
 import { readEvents } from '../src/store/events.js';
 import { runChecks } from '../src/commands/doctor.js';
@@ -70,6 +70,28 @@ describe('double-install guard', () => {
     expect(isSigilHook({ type: 'command', command: 'echo hi' })).toBe(false);
     expect(isSigilHook({ type: 'command', command: 'node', args: ['/x/other-plugin/dist/hook.js'] })).toBe(false);
     expect(isSigilHook('node sigil/dist/hook.js')).toBe(false);
+  });
+
+  it('goes by the package a script belongs to, not the folder name', () => {
+    const root = tmpDir('h9-owner-');
+    const pkg = (dir: string, name: string) => {
+      const dist = path.join(root, dir, 'dist');
+      fs.mkdirSync(dist, { recursive: true });
+      fs.writeFileSync(path.join(root, dir, 'package.json'), JSON.stringify({ name }));
+      for (const f of ['hook.js', 'cli.js']) fs.writeFileSync(path.join(dist, f), '');
+      return dist.replace(/\\/g, '/');
+    };
+    const renamed = pkg('my checkout', 'sigil');
+    const other = pkg('sigil-experiments', 'other-plugin');
+    try {
+      expect(isSigilHook({ type: 'command', command: `node "${renamed}/hook.js" Stop` })).toBe(true);
+      expect(isSigilHook({ type: 'command', command: 'node', args: [`${renamed}/hook.js`, 'Stop'] })).toBe(true);
+      expect(isSigilStatusLine({ type: 'command', command: `node "${renamed}/cli.js" statusline` })).toBe(true);
+      expect(isSigilHook({ type: 'command', command: `node "${other}/hook.js" Stop` })).toBe(false);
+      expect(isSigilStatusLine({ type: 'command', command: `node "${other}/cli.js" statusline` })).toBe(false);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
   });
 });
 

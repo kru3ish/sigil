@@ -372,11 +372,32 @@ function hookScriptPath() {
 function hookCommand(event, scriptPath = hookScriptPath()) {
   return `node "${scriptPath}" ${event}`;
 }
+function ownedBySigil(script) {
+  if (!script || !path3.isAbsolute(script) || !fs2.existsSync(script)) return void 0;
+  let dir = path3.dirname(script);
+  for (let i = 0; i < 3; i++) {
+    const file = path3.join(dir, "package.json");
+    if (fs2.existsSync(file)) {
+      const name = readJson(file, {}).name;
+      return name === void 0 ? void 0 : PACKAGE_NAMES.has(name);
+    }
+    dir = path3.dirname(dir);
+  }
+  return void 0;
+}
+function scriptIn(command, name) {
+  const file = name.replace(".", "\\.");
+  const m = new RegExp(`"([^"]*[\\\\/]${file})"|'([^']*[\\\\/]${file})'|(\\S*[\\\\/]${file})(?=\\s|$)`).exec(command);
+  return m?.[1] ?? m?.[2] ?? m?.[3];
+}
 function isSigilHook(h) {
   if (!h || typeof h !== "object") return false;
   const o = h;
-  const parts = [typeof o.command === "string" ? o.command : "", ...Array.isArray(o.args) ? o.args.map(String) : []];
-  const joined = parts.join(" ");
+  const command = typeof o.command === "string" ? o.command : "";
+  const args = Array.isArray(o.args) ? o.args.map(String) : [];
+  const owned = ownedBySigil(args.find((a) => /[\\/]hook\.js$/.test(a)) ?? scriptIn(command, "hook.js"));
+  if (owned !== void 0) return owned;
+  const joined = [command, ...args].join(" ");
   return /(?:sigil|tally)[^\s"']*[\\/](?:dist[\\/])?(?:hooks[\\/])?hook\.js/i.test(joined) || /CLAUDE_PLUGIN_ROOT\}?[\\/]dist[\\/](?:hooks[\\/])?hook\.js/i.test(joined);
 }
 function enabledPluginIds(cwd = process.cwd()) {
@@ -392,7 +413,9 @@ function statusLineCommand(cliPath = builtCliPath()) {
   return `node "${cliPath.replace(/\\/g, "/")}" statusline`;
 }
 function isSigilStatusLine(v) {
-  return !!v && typeof v === "object" && typeof v.command === "string" && /(?:sigil|tally)[^\s"']*[\\/]dist[\\/]cli\.js"?\s+statusline/i.test(v.command);
+  const command = v && typeof v === "object" ? v.command : void 0;
+  if (typeof command !== "string" || !/[\\/]cli\.js["']?\s+statusline/i.test(command)) return false;
+  return ownedBySigil(scriptIn(command, "cli.js")) ?? /(?:sigil|tally)[^\s"']*[\\/]dist[\\/]cli\.js"?\s+statusline/i.test(command);
 }
 function installStatusLine(opts = {}) {
   const file = settingsPath("user");
@@ -564,7 +587,7 @@ function deepEqual(a, b) {
   }
   return false;
 }
-var HOOK_EVENTS, PluginConflictError;
+var HOOK_EVENTS, PACKAGE_NAMES, PluginConflictError;
 var init_install = __esm({
   "src/install/install.ts"() {
     "use strict";
@@ -581,6 +604,7 @@ var init_install = __esm({
       { event: "Notification", matcher: "permission_prompt", async: true },
       { event: "SessionEnd", async: false }
     ];
+    PACKAGE_NAMES = /* @__PURE__ */ new Set(["sigil", "@kru3ish/tally"]);
     PluginConflictError = class extends Error {
       constructor(ids) {
         super(`Sigil is already enabled as a Claude Code plugin (${ids.join(", ")}), which installs these hooks itself. Installing again would record every event twice. Run /plugin uninstall sigil first, or pass --force to install anyway.`);

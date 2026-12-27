@@ -22,7 +22,8 @@
   "scripts": {
     "build": "node scripts/bundle.mjs",
     "typecheck": "tsc -p tsconfig.json",
-    "test": "npm run typecheck && npm run build && vitest run",
+    "test": "npm run typecheck && npm run build && vitest run && npm run test:timing",
+    "test:timing": "vitest run --config vitest.timing.config.ts",
     "test:watch": "vitest",
     "fixtures": "tsx scripts/gen-fixtures.ts",
     "prepare": "node scripts/bundle.mjs",

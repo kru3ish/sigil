@@ -2,6 +2,11 @@
 
 All notable changes to Sigil (Tally until 0.13). The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow semver, and the plugin manifest version moves with the npm version.
 
+## [Unreleased]
+
+### Fixed
+- **Sigil recognises its own hooks whatever folder it runs from.** Hooks and the status line were identified by the word `sigil` (or `tally`) in their path, so from a checkout in a folder with another name, `sigil uninstall` left the hooks in place, a second `sigil install` added them again, and `sigil doctor` did not see them. Another tool installed under a folder called `sigil...` could be taken for Sigil's. The script's own `package.json` now decides; the path is used only when the script is gone.
+
 ## [0.14.1] - 2026-11-09
 
 ### Fixed

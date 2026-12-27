@@ -12,7 +12,27 @@ Versions follow semver. `package.json` `version`, `.claude-plugin/plugin.json` `
 
 ## One-time: configure trusted publishing on npmjs.com
 
-Trusted publishing can only be configured for a package that already exists, so the very first version (0.1.0) is published by hand from a clean clone (`npm login`, then `npm ci && npm test && npm publish --access public`). After that:
+Trusted publishing can only be configured for a package that already exists, and it belongs to one package name. So the first version under **any** name is published by hand, and a rename starts this section again: until it is done, the tag workflow fails with `404 Not Found - PUT https://registry.npmjs.org/<name>`. That is what happened to 0.14.0 and 0.14.1, the first two versions named `sigil`.
+
+Publish the first version from a clean clone of its tag:
+
+```bash
+git clone --branch vX.Y.Z --depth 1 https://github.com/kru3ish/sigil sigil-publish && cd sigil-publish
+npm ci && npm test
+npm login
+npm publish --access public --provenance=false
+npm view sigil version
+```
+
+`--provenance=false` is required: `package.json` sets `publishConfig.provenance`, and provenance can only be generated in CI. `sigil` belonged to someone else until it was unpublished on 2024-10-09 (0.0.1 and 0.0.2; those two versions can never be reused). If npm refuses the name, fall back to `@kru3ish/sigil`, which means changing `package.json`, the install commands in the README, the site and the CLI help, and the registry lookup in `src/commands/doctor.ts`.
+
+After a rename, once the new name is live, point the old package at it:
+
+```bash
+npm deprecate @kru3ish/tally "Renamed to sigil: npm i -g sigil"
+```
+
+Then configure the trusted publisher:
 
 1. Sign in at https://www.npmjs.com and open https://www.npmjs.com/package/sigil/access (Package → Settings).
 2. Under **Trusted Publisher**, choose **GitHub Actions** and enter:
@@ -20,13 +40,19 @@ Trusted publishing can only be configured for a package that already exists, so 
    - Repository: `sigil`
    - Workflow filename: `publish.yml`
    - Environment name: leave blank
-3. Save. Optionally set **Publishing access** to "Require two-factor authentication and disallow tokens" so only the workflow (and 2FA-protected manual publishes) can publish.
+   - Allowed actions: tick **`npm publish`**. Entries created after 2026-09-03 allow only `npm stage publish` by default, and the workflow then fails with `403 OIDC permission denied for this action`.
+3. Save, and release the next version through the workflow **within 2 days**. An entry that has not published by then expires; delete it and create it again. Optionally set **Publishing access** to "Require two-factor authentication and disallow tokens" so only the workflow (and 2FA-protected manual publishes) can publish.
 4. Confirm the workflow file still has `permissions: id-token: write` and a step that upgrades npm to 11.5.1 or newer (trusted publishing needs it; Node 22's bundled npm is older).
 5. Test on the next tag: the run's publish step should log `npm notice Publishing to https://registry.npmjs.org/ with tag latest and public access` and, on npmjs.com, the version shows a **Provenance** badge linking to the workflow run.
 
-Status 2026-09-22: the trusted publisher was configured for 0.1.1 but the workflow got `403 OIDC permission denied for this action` on two fresh runs (npm 12.0.2, Node 22, `id-token: write`, provenance statement signed). 0.1.1 was published from a laptop with `--provenance=false`; the tag run then re-ran and no-op'd. Before the next tag, compare the four fields on npmjs.com against the workflow claim (`kru3ish` / `sigil` / `publish.yml`, environment blank, all case-sensitive) and, if it still fails, delete and re-create the entry.
+The two failures seen so far:
 
-If a publish must happen from a laptop again (for example the workflow is broken), `npm publish --access public` with `npm login` still works unless "disallow tokens" was enabled; provenance is only available from the workflow.
+- `403 OIDC permission denied for this action` (0.12.0 and 0.13.0, under `@kru3ish/tally`): npm found the package and refused the workflow. Check Allowed actions first, then whether the entry expired, then the four fields, which are case-sensitive and which npm does not verify when you save them.
+- `404 Not Found - PUT` (0.14.0 and 0.14.1): the package name does not exist on npm yet. Publish the first version by hand, as above.
+
+npm's reference: https://docs.npmjs.com/trusted-publishers
+
+If a publish must happen from a laptop again (for example the workflow is broken), `npm publish --access public --provenance=false` with `npm login` still works unless "disallow tokens" was enabled; provenance is only available from the workflow.
 
 ## Website
 

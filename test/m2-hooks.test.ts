@@ -36,14 +36,6 @@ describe('hook entry', () => {
     }
   });
 
-  it('finishes under 150ms (median of 5 runs)', () => {
-    runHook('PostToolUse', '{}');
-    const times: number[] = [];
-    for (let i = 0; i < 5; i++) times.push(runHook('PostToolUse', JSON.stringify({ session_id: 'perf', tool_name: 'Bash', tool_input: { command: 'ls' }, tool_response: 'ok' })).ms);
-    times.sort((a, b) => a - b);
-    expect(times[2]!).toBeLessThan(150);
-  });
-
   it('makes no network calls and imports only builtins plus sigil internals', () => {
     const src = fs.readFileSync(HOOK, 'utf8');
     expect(src).not.toMatch(/\bfetch\(/);

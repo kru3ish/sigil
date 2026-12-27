@@ -46,6 +46,9 @@ check('TEST', 'unit and integration tests', () => {
   if (!m) throw new Error('could not find the pass count');
   return `${m[1]} passed`;
 });
+check('TEST', 'hook finishes under 150 ms, measured alone', () => {
+  run('npx', ['vitest', 'run', '--config', 'vitest.timing.config.ts']);
+});
 
 // INSTALL
 check('INSTALL', 'npm pack + clean install in a fresh HOME, sigil --version and doctor run', () => {

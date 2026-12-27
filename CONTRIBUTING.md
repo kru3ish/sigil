@@ -14,7 +14,7 @@ node dist/cli.js demo # the fixture session end to end, stubbed model, throwaway
 
 `dist/` is committed because the plugin marketplace clones the repository. CI fails if a fresh build differs from what is committed, so run `npm run build` before you commit.
 
-Tests isolate `SIGIL_HOME` and `CLAUDE_CONFIG_DIR` in temp directories (`test/helpers.ts`); nothing touches your real `~/.sigil` or `~/.claude`. The hook timing test asserts the hook finishes under 150 ms; keep anything on the hook path free of I/O beyond one file append.
+Tests isolate `SIGIL_HOME` and `CLAUDE_CONFIG_DIR` in temp directories (`test/helpers.ts`); nothing touches your real `~/.sigil` or `~/.claude`. The hook timing test (`npm run test:timing`, on its own after the suite) asserts the hook finishes under 150 ms; keep anything on the hook path free of I/O beyond one file append.
 
 ## Where things are
 

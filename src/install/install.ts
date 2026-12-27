@@ -23,13 +23,43 @@ export function hookCommand(event: string, scriptPath = hookScriptPath()): strin
   return `node "${scriptPath}" ${event}`;
 }
 
+/* The npm names Sigil has shipped under; the old one goes with the rest of the compatibility in 0.15. */
+const PACKAGE_NAMES = new Set(['sigil', '@kru3ish/tally']);
+
+/* Whether a script on disk belongs to a Sigil package, from the nearest package.json above it. A checkout can live in
+   a folder with any name, and another tool can live under a folder called sigil, so the path alone is only a guess.
+   Undefined when the script or its package.json is gone: the caller falls back to the path. */
+function ownedBySigil(script: string | undefined): boolean | undefined {
+  if (!script || !path.isAbsolute(script) || !fs.existsSync(script)) return undefined;
+  let dir = path.dirname(script);
+  for (let i = 0; i < 3; i++) {
+    const file = path.join(dir, 'package.json');
+    if (fs.existsSync(file)) {
+      const name = readJson<{ name?: string }>(file, {}).name;
+      return name === undefined ? undefined : PACKAGE_NAMES.has(name);
+    }
+    dir = path.dirname(dir);
+  }
+  return undefined;
+}
+
+/* The path of `<name>` in a command line: quoted (it may hold spaces) or a bare word. */
+function scriptIn(command: string, name: 'hook.js' | 'cli.js'): string | undefined {
+  const file = name.replace('.', '\\.');
+  const m = new RegExp(`"([^"]*[\\\\/]${file})"|'([^']*[\\\\/]${file})'|(\\S*[\\\\/]${file})(?=\\s|$)`).exec(command);
+  return m?.[1] ?? m?.[2] ?? m?.[3];
+}
+
 /* Recognises both hook forms: the shell string `sigil install` writes and the exec form (`command` + `args`)
    the plugin's hooks.json uses. */
 export function isSigilHook(h: unknown): boolean {
   if (!h || typeof h !== 'object') return false;
   const o = h as { command?: unknown; args?: unknown };
-  const parts = [typeof o.command === 'string' ? o.command : '', ...(Array.isArray(o.args) ? o.args.map(String) : [])];
-  const joined = parts.join(' ');
+  const command = typeof o.command === 'string' ? o.command : '';
+  const args = Array.isArray(o.args) ? o.args.map(String) : [];
+  const owned = ownedBySigil(args.find((a) => /[\\/]hook\.js$/.test(a)) ?? scriptIn(command, 'hook.js'));
+  if (owned !== undefined) return owned;
+  const joined = [command, ...args].join(' ');
   return /(?:sigil|tally)[^\s"']*[\\/](?:dist[\\/])?(?:hooks[\\/])?hook\.js/i.test(joined) || /CLAUDE_PLUGIN_ROOT\}?[\\/]dist[\\/](?:hooks[\\/])?hook\.js/i.test(joined);
 }
 
@@ -55,7 +85,9 @@ export function statusLineCommand(cliPath = builtCliPath()): string {
 }
 
 export function isSigilStatusLine(v: unknown): boolean {
-  return !!v && typeof v === 'object' && typeof (v as { command?: unknown }).command === 'string' && /(?:sigil|tally)[^\s"']*[\\/]dist[\\/]cli\.js"?\s+statusline/i.test((v as { command: string }).command);
+  const command = v && typeof v === 'object' ? (v as { command?: unknown }).command : undefined;
+  if (typeof command !== 'string' || !/[\\/]cli\.js["']?\s+statusline/i.test(command)) return false;
+  return ownedBySigil(scriptIn(command, 'cli.js')) ?? /(?:sigil|tally)[^\s"']*[\\/]dist[\\/]cli\.js"?\s+statusline/i.test(command);
 }
 
 /* Adds Sigil's status line to the user settings unless another one is configured (or `force`). */
